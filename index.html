@@ -1,0 +1,1396 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="念稿小幫手：輸入文字，用裝置內建聲音一句一句朗讀，支援日系活潑女聲與一般中文。" />
+    <link rel="icon" href="data:," />
+    <title>念稿小幫手</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      button, select, input { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f1ea;
+        --surface: #fffdf8;
+        --surface-2: #ece7db;
+        --ink: #23201b;
+        --ink-soft: #6d675c;
+        --line: #ddd5c4;
+        --accent: #c63a2e;
+        --accent-ink: #ffffff;
+        --accent-soft: #f7e3dd;
+        --highlight: #fbe9c9;
+        --shadow: 0 10px 30px rgba(60, 48, 30, 0.10);
+        --radius: 18px;
+        --font-ui: "Noto Sans TC", system-ui, sans-serif;
+        --font-read: "Noto Serif TC", serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171512;
+          --surface: #211e1a;
+          --surface-2: #2b2721;
+          --ink: #f0eadf;
+          --ink-soft: #a89f8f;
+          --line: #3a352c;
+          --accent: #e05a4a;
+          --accent-soft: #3d2622;
+          --highlight: #4a3a1e;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+      }
+
+      /* 日系活潑女聲預設：粉紅風 */
+      html[data-preset="sweet"] {
+        --bg: #fdf0f5;
+        --surface: #fffafd;
+        --surface-2: #fbe3ee;
+        --ink: #4a2438;
+        --ink-soft: #a06a84;
+        --line: #f3c9da;
+        --accent: #ec5f96;
+        --accent-soft: #fde4ef;
+        --highlight: #ffd9e8;
+        --shadow: 0 12px 32px rgba(236, 95, 150, 0.18);
+        --radius: 24px;
+        --font-ui: "Zen Maru Gothic", "Noto Sans TC", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-preset="sweet"] {
+          --bg: #241118;
+          --surface: #331a25;
+          --surface-2: #422233;
+          --ink: #fdeef4;
+          --ink-soft: #d9a3bb;
+          --line: #57304a;
+          --accent: #f27bab;
+          --accent-soft: #4a2438;
+          --highlight: #5c2b44;
+          --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-ui);
+        transition: background 0.35s ease, color 0.35s ease;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 20px 16px 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .lead { margin: 4px 2px 0; font-size: 1.05rem; line-height: 1.6; color: var(--ink-soft); }
+      .lead strong { color: var(--ink); }
+
+      /* 預設切換 */
+      .presets {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .preset-btn {
+        appearance: none;
+        border: 2px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: var(--radius);
+        padding: 14px 12px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 1rem;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        min-height: 64px;
+        transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+      }
+      .preset-btn small { font-weight: 500; font-size: 0.78rem; color: var(--ink-soft); }
+      .preset-btn[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .preset-btn:active { transform: scale(0.98); }
+      .preset-btn .dot-row { display: flex; gap: 5px; margin-bottom: 2px; }
+      .preset-btn .dot { width: 9px; height: 9px; border-radius: 50%; }
+      .preset-note {
+        display: none;
+        border: 1.5px solid var(--line);
+        background: var(--accent-soft);
+        border-radius: var(--radius);
+        padding: 12px 16px;
+        font-size: 0.9rem;
+        line-height: 1.65;
+      }
+      .preset-note.show { display: block; }
+      .preset-note strong { color: var(--accent); }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 16px;
+        transition: background 0.35s ease, border-color 0.35s ease;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .card-title { font-weight: 900; font-size: 1rem; letter-spacing: 0.02em; }
+      .meta { font-size: 0.82rem; color: var(--ink-soft); }
+      .mini-btn {
+        appearance: none;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 500;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      .mini-btn:active { transform: scale(0.97); }
+
+      textarea {
+        width: 100%;
+        min-height: 180px;
+        resize: vertical;
+        border: 1px solid var(--line);
+        border-radius: calc(var(--radius) - 6px);
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-read);
+        font-size: 1.15rem;
+        line-height: 1.8;
+        padding: 14px;
+        outline: none;
+      }
+      textarea:focus { border-color: var(--accent); }
+      textarea::placeholder { color: var(--ink-soft); }
+
+      /* 播放控制 */
+      .transport {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .play-btn {
+        appearance: none;
+        border: none;
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-radius: 999px;
+        padding: 0 34px;
+        height: 56px;
+        font: inherit;
+        font-size: 1.15rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        box-shadow: var(--shadow);
+        transition: transform 0.15s ease, opacity 0.2s ease;
+      }
+      .play-btn:active { transform: scale(0.97); }
+      .play-btn:disabled { opacity: 0.45; cursor: default; }
+      .play-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+      .ctl-btn {
+        appearance: none;
+        border: 1.5px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 0 20px;
+        height: 48px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.95rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .ctl-btn svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
+      .ctl-btn:disabled { opacity: 0.4; cursor: default; }
+      .ctl-btn:active:not(:disabled) { transform: scale(0.97); }
+      .progress { margin-left: auto; font-size: 0.88rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+      .sliders {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px 22px;
+        margin-top: 18px;
+      }
+      @media (max-width: 520px) { .sliders { grid-template-columns: 1fr; } }
+      .slider-row label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      .slider-row label output { color: var(--accent); font-variant-numeric: tabular-nums; }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+        height: 36px;
+        margin: 0;
+        cursor: pointer;
+      }
+      .voice-row { margin-top: 14px; }
+      .voice-label-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+      .voice-label-row label { font-size: 0.9rem; font-weight: 700; }
+      .voice-count { font-size: 0.8rem; color: var(--ink-soft); }
+      .voice-controls { display: flex; gap: 10px; }
+      select {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 48px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.95rem;
+        padding: 0 12px;
+      }
+      .preview-btn {
+        appearance: none;
+        flex: none;
+        border: 1.5px solid var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 0 18px;
+        height: 48px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.92rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .preview-btn svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+      .preview-btn:disabled { opacity: 0.4; cursor: default; }
+      .preview-btn:active:not(:disabled) { transform: scale(0.97); }
+      .voice-toggle {
+        appearance: none;
+        border: none;
+        background: none;
+        color: var(--accent);
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 6px 2px;
+        margin-top: 4px;
+        min-height: 36px;
+      }
+      .voice-toggle:disabled { opacity: 0.4; cursor: default; }
+      .voice-note { margin-top: 8px; font-size: 0.82rem; line-height: 1.55; color: var(--ink-soft); }
+      .voice-status {
+        display: none;
+        margin: 10px 0 0;
+        border: 1.5px solid var(--line);
+        background: var(--surface-2);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 0.88rem;
+        line-height: 1.6;
+      }
+      .voice-status.show { display: block; }
+      .voice-status.error { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+      .pitch-hint { margin: 10px 0 0; font-size: 0.82rem; line-height: 1.55; color: var(--ink-soft); }
+      .pitch-hint.too-high { color: var(--accent); font-weight: 700; }
+
+      /* 跟讀區 */
+      .reader {
+        font-family: var(--font-read);
+        font-size: 1.22rem;
+        line-height: 2;
+        word-break: break-word;
+      }
+      .reader .sent {
+        border-radius: 6px;
+        padding: 1px 2px;
+        cursor: pointer;
+        transition: background 0.2s ease;
+      }
+      .reader .sent:hover { background: var(--accent-soft); }
+      .reader .sent.current { background: var(--highlight); }
+      .reader .sent.done { color: var(--ink-soft); }
+      .reader-empty { color: var(--ink-soft); font-family: var(--font-ui); font-size: 0.95rem; line-height: 1.7; }
+
+      .warn {
+        display: none;
+        border: 1.5px solid var(--accent);
+        background: var(--accent-soft);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+        line-height: 1.65;
+        font-size: 0.95rem;
+      }
+      .warn.show { display: block; }
+
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 style="margin:4px 2px 0;font-size:1.9rem;font-weight:900;letter-spacing:.02em;">念稿小幫手</h1>
+      <p class="lead">把稿子貼進來，按下<strong>朗讀</strong>，就會一句一句念出來。念到哪一句，下面會跟著亮起來。</p>
+
+      <div class="presets" role="group" aria-label="聲音預設">
+        <button type="button" class="preset-btn" id="presetNormal" aria-pressed="true">
+          <span class="dot-row" aria-hidden="true">
+            <span class="dot" style="background:#c63a2e"></span>
+            <span class="dot" style="background:#e0a458"></span>
+            <span class="dot" style="background:#5d7a5a"></span>
+          </span>
+          一般中文
+          <small>裝置的中文聲音，發音最標準</small>
+        </button>
+        <button type="button" class="preset-btn" id="presetSweet" aria-pressed="false">
+          <span class="dot-row" aria-hidden="true">
+            <span class="dot" style="background:#ec5f96"></span>
+            <span class="dot" style="background:#f7a8c4"></span>
+            <span class="dot" style="background:#ffd9e8"></span>
+          </span>
+          日系活潑女聲
+          <small>裝置的日文女聲念中文</small>
+        </button>
+      </div>
+
+      <p class="preset-note" id="presetNote">
+        <strong>小提醒：</strong>這個預設用你這台裝置內建的日文女聲念中文，會帶一點日本口音。
+        聲音來自你自己的裝置，每台手機、電腦聽起來可能不一樣，也不是任何真人的聲音。
+      </p>
+
+      <div class="warn" id="unsupported">
+        這個瀏覽器不支援語音朗讀（speechSynthesis），換 Safari 或 Chrome 打開就可以念了。
+      </div>
+
+      <section class="card" aria-label="輸入稿子">
+        <div class="card-head">
+          <span class="card-title">稿子</span>
+          <span class="meta" id="countMeta">0 字</span>
+          <span style="display:flex; gap:8px;">
+            <button type="button" class="mini-btn" id="sampleBtn">放一段範例</button>
+            <button type="button" class="mini-btn" id="clearBtn">清除</button>
+          </span>
+        </div>
+        <textarea id="input" placeholder="在這裡輸入或貼上要念的文字…&#10;&#10;小提示：用句號、問號分句，念起來會比較自然。" aria-label="要朗讀的文字"></textarea>
+      </section>
+
+      <section class="card" aria-label="朗讀控制">
+        <div class="transport">
+          <button type="button" class="play-btn" id="playBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
+            朗讀
+          </button>
+          <button type="button" class="ctl-btn" id="pauseBtn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true" id="pauseIcon"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+            <span id="pauseLabel">暫停</span>
+          </button>
+          <button type="button" class="ctl-btn" id="stopBtn" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
+            停止
+          </button>
+          <span class="progress" id="progress"></span>
+        </div>
+
+        <div class="sliders">
+          <div class="slider-row">
+            <label for="rate">語速 <output id="rateOut">1.00×</output></label>
+            <input type="range" id="rate" min="0.5" max="2" step="0.01" value="1" />
+          </div>
+          <div class="slider-row">
+            <label for="pitch">音調 <output id="pitchOut">1.00</output></label>
+            <input type="range" id="pitch" min="0.5" max="1.5" step="0.01" value="1" />
+          </div>
+        </div>
+        <p class="pitch-hint" id="pitchHint">音調拉太高會破音、變金屬聲；1.15 以下最自然。</p>
+
+        <div class="voice-row">
+          <div class="voice-label-row">
+            <label for="voice">聲音</label>
+            <span class="voice-count" id="voiceCount"></span>
+          </div>
+          <div class="voice-controls">
+            <select id="voice" aria-label="選擇朗讀聲音"><option value="">裝置預設聲音</option></select>
+            <button type="button" class="preview-btn" id="previewBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
+              <span id="previewLabel">試聽這個聲音</span>
+            </button>
+          </div>
+          <button type="button" class="voice-toggle" id="showAllBtn" aria-pressed="false">顯示全部聲音</button>
+          <p class="voice-note" id="voiceNote"></p>
+          <p class="voice-status" id="voiceStatus" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="card" aria-label="跟讀區">
+        <div class="card-head">
+          <span class="card-title">跟讀區</span>
+          <span class="meta">點任一句，從那句開始念</span>
+        </div>
+        <div class="reader" id="reader">
+          <p class="reader-empty">輸入文字後，這裡會把稿子拆成一句一句。朗讀時正在念的那句會亮起來。</p>
+        </div>
+      </section>
+          <p style="margin:2px 2px 0;font-size:.82rem;line-height:1.65;color:var(--ink-soft);text-align:center;">
+        聲音由你這台裝置內建的語音合成提供，每台裝置的聲音可能不同，也不是任何真人的聲音。文字只在你的裝置上朗讀，不會上傳。
+      </p>
+    </main>
+
+    <script>
+      (function () {
+        var input = document.getElementById("input");
+        var reader = document.getElementById("reader");
+        var playBtn = document.getElementById("playBtn");
+        var pauseBtn = document.getElementById("pauseBtn");
+        var pauseLabel = document.getElementById("pauseLabel");
+        var pauseIcon = document.getElementById("pauseIcon");
+        var stopBtn = document.getElementById("stopBtn");
+        var progress = document.getElementById("progress");
+        var rateEl = document.getElementById("rate");
+        var pitchEl = document.getElementById("pitch");
+        var rateOut = document.getElementById("rateOut");
+        var pitchOut = document.getElementById("pitchOut");
+        var voiceSel = document.getElementById("voice");
+        var voiceNote = document.getElementById("voiceNote");
+        var voiceCount = document.getElementById("voiceCount");
+        var voiceStatus = document.getElementById("voiceStatus");
+        var previewBtn = document.getElementById("previewBtn");
+        var previewLabel = document.getElementById("previewLabel");
+        var showAllBtn = document.getElementById("showAllBtn");
+        var countMeta = document.getElementById("countMeta");
+        var presetNormal = document.getElementById("presetNormal");
+        var presetSweet = document.getElementById("presetSweet");
+        var presetNote = document.getElementById("presetNote");
+        var pitchHint = document.getElementById("pitchHint");
+
+        var supported = "speechSynthesis" in window;
+        if (!supported) {
+          document.getElementById("unsupported").classList.add("show");
+          playBtn.disabled = true;
+          previewBtn.disabled = true;
+        }
+
+        var sentences = [];
+        var currentIndex = -1;
+        var playing = false;
+        var paused = false;
+        var session = 0; // 讓舊的 onend 回呼失效
+        var voices = []; // 去重後的聲音清單
+        var lastVoiceSig = ""; // 上次去重清單的簽名，voiceschanged 重複觸發時不重建
+        var lastRawVoiceCount = 0;
+        var selectedVoiceKey = ""; // 用穩定識別記住已選聲音，不用陣列 index
+        var badVoiceKeys = {}; // 已確認在這台裝置不能出聲的聲音（只記在本次開啟期間）
+        var preset = "normal";
+        var autoVoice = true; // 使用者手動選聲音後改為 false，不再依預設自動配
+        var utterances = []; // 保留參照，避免 Chrome 把朗讀物件回收造成中斷/破音
+        var previewing = false;
+        var showAllVoices = false; // 預設只顯示精簡清單，全部聲音收在開關後面
+        var failureTimer = null; // 偵測「選了卻沒聲音」的逾時計時器
+
+        /* ---------- 分句 ---------- */
+        function splitSentences(text) {
+          var parts = [];
+          var raw = text.replace(/\r\n/g, "\n").split("\n");
+          raw.forEach(function (line) {
+            var trimmed = line.trim();
+            if (!trimmed) return;
+            var matched = trimmed.match(/[^。！？!?；;…]+[。！？!?；;…]*["」』）)]?/g) || [trimmed];
+            matched.forEach(function (s) {
+              s = s.trim();
+              if (!s) return;
+              // 太長的句子再切，避免瀏覽器念到一半被截斷
+              while (s.length > 140) {
+                var cut = -1;
+                var window140 = s.slice(0, 140);
+                ["，", "、", "：", ",", ":"].forEach(function (p) {
+                  var i = window140.lastIndexOf(p);
+                  if (i > cut) cut = i;
+                });
+                if (cut < 40) cut = 139;
+                parts.push(s.slice(0, cut + 1));
+                s = s.slice(cut + 1);
+              }
+              if (s) parts.push(s);
+            });
+          });
+          return parts;
+        }
+
+        function renderReader() {
+          sentences = splitSentences(input.value);
+          reader.innerHTML = "";
+          if (!sentences.length) {
+            var p = document.createElement("p");
+            p.className = "reader-empty";
+            p.textContent = "輸入文字後，這裡會把稿子拆成一句一句。朗讀時正在念的那句會亮起來。";
+            reader.appendChild(p);
+          } else {
+            sentences.forEach(function (s, i) {
+              var span = document.createElement("span");
+              span.className = "sent";
+              span.textContent = s;
+              span.setAttribute("role", "button");
+              span.setAttribute("tabindex", "0");
+              span.setAttribute("aria-label", "從第 " + (i + 1) + " 句開始朗讀");
+              span.addEventListener("click", function () { startFrom(i); });
+              span.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startFrom(i); }
+              });
+              reader.appendChild(span);
+              reader.appendChild(document.createTextNode(" "));
+            });
+          }
+          updateCount();
+          markCurrent();
+        }
+
+        function updateCount() {
+          var chars = input.value.replace(/\s/g, "").length;
+          var rate = parseFloat(rateEl.value);
+          var secs = chars ? Math.round(chars / (4.5 * rate)) : 0;
+          var timeText = "";
+          if (secs > 0) {
+            var m = Math.floor(secs / 60);
+            var s = secs % 60;
+            timeText = "・約念 " + (m ? m + " 分 " : "") + s + " 秒";
+          }
+          countMeta.textContent = chars + " 字" + timeText + (sentences.length ? "・" + sentences.length + " 句" : "");
+        }
+
+        function markCurrent() {
+          var spans = reader.querySelectorAll(".sent");
+          spans.forEach(function (span, i) {
+            span.classList.toggle("current", i === currentIndex);
+            span.classList.toggle("done", currentIndex > -1 && i < currentIndex);
+          });
+          progress.textContent = playing && currentIndex > -1
+            ? "第 " + (currentIndex + 1) + " / " + sentences.length + " 句"
+            : "";
+        }
+
+        /* ---------- 聲音 ---------- */
+        var FEMALE_HINTS = [
+          "female", "woman", "kyoko", "haruka", "nanami", "ayumi", "mizuki",
+          "sayaka", "akari", "o-ren", "aoi", "mayu", "shiori", "sakura",
+          "kaede", "nozomi", "hikari", "miyu", "mei-jia", "meijia",
+          "ting-ting", "tingting", "hsiao", "xiaoxiao", "xiaoyi", "xiaohan",
+          "huihui", "yaoyao", "lili", "samantha", "zira", "siri"
+        ];
+        var MALE_HINTS = [
+          "ichiro", "otoya", "hattori", "keita", "daichi", "naoki", "takumi",
+          "yunyang", "yunxi", "kangkang", "danny", "david", "george",
+          "male", "man"
+        ];
+        function isFemale(voice) {
+          var name = voice.name.toLowerCase();
+          if (FEMALE_HINTS.some(function (h) { return name.indexOf(h) !== -1; })) return true;
+          return false;
+        }
+        function isMale(voice) {
+          var name = voice.name.toLowerCase();
+          if (FEMALE_HINTS.some(function (h) { return name.indexOf(h) !== -1; })) return false;
+          return MALE_HINTS.some(function (h) { return name.indexOf(h) !== -1; });
+        }
+        function langOf(voice) { return (voice.lang || "").toLowerCase().replace("_", "-"); }
+
+        // 聲音品質評分：Natural / Neural / Google 等新一代合成聲音明顯比較不破、不金屬
+        function qualityScore(voice) {
+          var name = voice.name.toLowerCase();
+          var score = 0;
+          if (name.indexOf("natural") !== -1) score += 50;
+          if (name.indexOf("neural") !== -1) score += 50;
+          if (name.indexOf("google") !== -1) score += 40;
+          if (name.indexOf("premium") !== -1) score += 35;
+          if (name.indexOf("enhanced") !== -1) score += 30;
+          if (name.indexOf("siri") !== -1) score += 25;
+          if (name.indexOf("online") !== -1) score += 20;
+          if (name.indexOf("microsoft") !== -1) score += 8;
+          if (!voice.localService) score += 5; // 雲端聲音通常品質較好
+          if (name.indexOf("compact") !== -1) score -= 30; // Apple 低容量版，音質最差
+          if (name.indexOf("eloquence") !== -1) score -= 20;
+          return score;
+        }
+        function byQuality(list) {
+          return list.slice().sort(function (a, b) { return qualityScore(b) - qualityScore(a); });
+        }
+
+        /* ---------- 聲音去重與穩定識別 ----------
+           瀏覽器 getVoices() 常回傳大量重複項：同名、同語言，
+           只是 voiceURI 不同，或同一聲音被回報好幾次。
+           以「名稱＋語言＋本機/線上」分組，每組只留一個代表：
+           優先 default、高品質（Natural/Neural/Google）、本機較可靠者。
+           同名但語言或本機/線上不同時保留成不同項，標籤會寫清楚讓人分得出來。
+           已選聲音用分組鍵（group key）記住，不用陣列 index，
+           voiceschanged 多次觸發或清單重排時不會跳到別的聲音。 */
+        function voiceGroupKey(voice) {
+          return (voice.name || "").trim().toLowerCase() + "|" + langOf(voice) +
+            "|" + (voice.localService ? "local" : "online");
+        }
+        function representativeScore(voice) {
+          return qualityScore(voice) + (voice.default ? 20 : 0) + (voice.localService ? 12 : 0);
+        }
+        function dedupeVoices(all) {
+          var groups = {};
+          var order = [];
+          all.forEach(function (v) {
+            if (!v || !v.name) return;
+            var key = voiceGroupKey(v);
+            if (!groups[key]) {
+              groups[key] = v;
+              order.push(key);
+            } else if (representativeScore(v) > representativeScore(groups[key])) {
+              groups[key] = v; // 同組只留最可靠的那一個
+            }
+          });
+          return order.map(function (key) { return groups[key]; });
+        }
+        function voiceByKey(key) {
+          for (var i = 0; i < voices.length; i++) {
+            if (voiceGroupKey(voices[i]) === key) return voices[i];
+          }
+          return null;
+        }
+        function isBadVoice(voice) {
+          return !!(voice && badVoiceKeys[voiceGroupKey(voice)]);
+        }
+        function usableVoices() {
+          return voices.filter(function (v) { return !isBadVoice(v); });
+        }
+
+        /* ---------- 精簡清單 ----------
+           大部分裝置聲音選了都沒聲音，所以預設不把全部聲音塞進下拉：
+           只顯示較可能可用的——本機中文（zh-TW 優先）、日文、default 聲音，
+           數量壓少。其他語言/冷門聲音收進「顯示全部聲音」開關後面。
+           日文聲音就算線上版也放進來：「日系活潑女聲」預設靠它，
+           有些裝置（例如 Edge 的 Nanami）只有線上日文女聲；
+           若它實際不能出聲，試聽/朗讀的靜默失敗偵測會標記停用並退回中文女聲。
+           線上中文只有在完全沒有本機中日文聲音時才放進來，
+           不然會連一個中文聲音都沒得選。
+           自動配聲與 fallback 只用精簡清單裡的聲音。 */
+        function curatedVoices() {
+          var isZhJa = function (v) {
+            var l = langOf(v);
+            return l.indexOf("zh") === 0 || l.indexOf("ja") === 0;
+          };
+          var hasLocalZhJa = voices.some(function (v) { return isZhJa(v) && v.localService; });
+          var rank = function (v) {
+            var l = langOf(v);
+            if (l.indexOf("zh-tw") === 0) return 0;
+            if (l.indexOf("zh") === 0) return 1;
+            if (l.indexOf("ja") === 0) return 2;
+            return 3;
+          };
+          var genderRank = function (v) {
+            if (isFemale(v)) return 0;
+            if (!isMale(v)) return 1; // 裝置未標示性別（例如 Google 日本語）
+            return 2;
+          };
+          var list = voices.filter(function (v) {
+            return v.default || (isZhJa(v) &&
+              (v.localService || !hasLocalZhJa || langOf(v).indexOf("ja") === 0));
+          }).sort(function (a, b) {
+            if (rank(a) !== rank(b)) return rank(a) - rank(b);
+            if (genderRank(a) !== genderRank(b)) return genderRank(a) - genderRank(b);
+            if (!!b.localService !== !!a.localService) return b.localService ? 1 : -1;
+            if (qualityScore(b) !== qualityScore(a)) return qualityScore(b) - qualityScore(a);
+            return a.name.localeCompare(b.name);
+          });
+          // 各語言數量上限，保持少而清楚
+          var caps = { zh: 10, ja: 6, other: 2 };
+          var counts = { zh: 0, ja: 0, other: 0 };
+          list = list.filter(function (v) {
+            var l = langOf(v);
+            var bucket = l.indexOf("zh") === 0 ? "zh" : l.indexOf("ja") === 0 ? "ja" : "other";
+            counts[bucket]++;
+            return counts[bucket] <= caps[bucket];
+          });
+          if (!list.length && voices.length) {
+            list = [voices.filter(function (v) { return v.default; })[0] ||
+              voices.filter(function (v) { return v.localService; })[0] || voices[0]];
+          }
+          return list;
+        }
+        function usableCuratedVoices() {
+          return curatedVoices().filter(function (v) { return !isBadVoice(v); });
+        }
+
+        function setVoiceStatus(text, kind) {
+          voiceStatus.textContent = text || "";
+          voiceStatus.className = "voice-status" + (text ? " show" : "") + (kind === "error" ? " error" : "");
+        }
+
+        // 重建下拉清單：預設只顯示精簡清單（不能用的直接移除），
+        // 開「顯示全部聲音」才列全部（不能用的停用標示）。
+        // 已選聲音以 group key 還原，不受排序影響；
+        // 手動選了精簡清單外的聲音時，把它保留在清單裡免得選擇消失。
+        function renderVoiceOptions() {
+          var curated = curatedVoices();
+          var list = showAllVoices
+            ? voices.slice()
+            : curated.filter(function (v) { return !isBadVoice(v); });
+          var selected = voiceByKey(selectedVoiceKey);
+          var selectedInList = selected && list.some(function (v) {
+            return voiceGroupKey(v) === selectedVoiceKey;
+          });
+          if (selected && !selectedInList && !isBadVoice(selected)) {
+            list = list.concat([selected]);
+          }
+
+          var nameCounts = {};
+          list.forEach(function (v) {
+            var n = (v.name || "").trim().toLowerCase();
+            nameCounts[n] = (nameCounts[n] || 0) + 1;
+          });
+          voiceSel.innerHTML = "";
+          list.forEach(function (v) {
+            var opt = document.createElement("option");
+            opt.value = voiceGroupKey(v);
+            var label = v.name + "（" + v.lang + "）";
+            // 同名還有其他項時，標明本機/線上，免得看起來像重複
+            if (nameCounts[(v.name || "").trim().toLowerCase()] > 1) {
+              label += "・" + (v.localService ? "本機" : "線上");
+            }
+            if (qualityScore(v) >= 35) label += "・高品質";
+            if (!showAllVoices && curated.indexOf(v) === -1) label += "・目前選擇";
+            if (isBadVoice(v)) {
+              label += "・這台裝置不能用";
+              opt.disabled = true;
+            }
+            opt.textContent = label;
+            voiceSel.appendChild(opt);
+          });
+          voiceSel.value = selected && !isBadVoice(selected) ? selectedVoiceKey : "";
+
+          var removed = lastRawVoiceCount - voices.length;
+          var removedText = removed > 0 ? "（已去除 " + removed + " 個重複）" : "";
+          voiceCount.textContent = !voices.length ? ""
+            : showAllVoices
+              ? "全部 " + voices.length + " 個聲音" + removedText
+              : "常用聲音 " + list.length + " 個" + removedText;
+          showAllBtn.textContent = showAllVoices
+            ? "只顯示常用聲音"
+            : "顯示全部聲音（共 " + voices.length + " 個）";
+          showAllBtn.setAttribute("aria-pressed", String(showAllVoices));
+          showAllBtn.disabled = !voices.length;
+        }
+
+
+        // 依偏好順序挑聲音：每個偏好是 [語言前綴, 性別要求]，同條件內挑品質最好的。
+        // 性別要求：true＝要女聲；"notMale"＝女聲或裝置未標示性別（例如 Google 日本語，
+        // 名稱看不出性別但實際是女聲，排除已知男聲後採用，說明文字會照實標示）；
+        // false＝不限。自動配聲與 fallback 只從精簡清單裡、未被標記不能用的聲音挑。
+        function pickVoice(prefs) {
+          var usable = usableCuratedVoices();
+          for (var p = 0; p < prefs.length; p++) {
+            var langPrefix = prefs[p][0];
+            var want = prefs[p][1];
+            var cands = usable.filter(function (v) { return langOf(v).indexOf(langPrefix) === 0; });
+            if (!cands.length) continue;
+            if (want === true) {
+              var females = cands.filter(isFemale);
+              if (females.length) return byQuality(females)[0];
+              continue; // 這個語言沒有女聲，往下一個偏好找
+            }
+            if (want === "notMale") {
+              var notMale = cands.filter(function (v) { return !isMale(v); });
+              if (notMale.length) return byQuality(notMale)[0];
+              continue;
+            }
+            return byQuality(cands)[0];
+          }
+          return usable.filter(function (v) { return v.default; })[0] || usable[0] || null;
+        }
+
+        // 目前預設＋稿子語言對應的配聲偏好
+        function presetPrefs() {
+          if (preset === "sweet") {
+            // 「日系活潑女聲」：中文稿也刻意用日文女聲念，呈現日本口音。
+            // 沒有可用日文女聲才退回中文女聲，
+            // 退回時說明文字會明說沒有日本口音了。
+            return textIsJapanese(input.value)
+              ? [["ja", true], ["ja", "notMale"], ["ja", false], ["zh-tw", true], ["zh", true]]
+              : [["ja", true], ["ja", "notMale"], ["zh-tw", true], ["zh", true],
+                 ["zh-tw", false], ["zh", false], ["ja", false]];
+          }
+          return [["zh-tw", false], ["zh", false]];
+        }
+
+        // 某個聲音不能用時退回的聲音：先照預設偏好，再退中文預設
+        function fallbackVoice() {
+          return pickVoice(presetPrefs().concat([["zh-tw", false], ["zh", false]]));
+        }
+
+        // 判斷稿子語言：假名夠多才算日文，否則當中文（漢字兩邊都有，不能只看漢字）
+        function textIsJapanese(text) {
+          var kana = (text.match(/[぀-ヿ]/g) || []).length;
+          var han = (text.match(/[一-鿿]/g) || []).length;
+          return kana >= 3 && kana >= han * 0.15;
+        }
+
+        function loadVoices() {
+          if (!supported) return;
+          var all = window.speechSynthesis.getVoices();
+          if (!all.length) return;
+          lastRawVoiceCount = all.length;
+          var rank = function (v) {
+            var l = langOf(v);
+            if (l.indexOf("zh-tw") === 0) return 0;
+            if (l.indexOf("zh") === 0) return 1;
+            if (l.indexOf("ja") === 0) return 2;
+            return 3;
+          };
+          var deduped = dedupeVoices(all).sort(function (a, b) {
+            if (rank(a) !== rank(b)) return rank(a) - rank(b);
+            if (qualityScore(b) !== qualityScore(a)) return qualityScore(b) - qualityScore(a);
+            return a.name.localeCompare(b.name);
+          });
+          var sig = deduped.map(voiceGroupKey).join("\n");
+          voices = deduped; // 代表物件換新也沒關係，識別用 group key
+          if (sig === lastVoiceSig) return; // 清單沒變，不重建、不動已選聲音
+          lastVoiceSig = sig;
+          renderVoiceOptions();
+
+          // 朗讀或試聽中：絕不偷換已選聲音，等播完下次再說
+          if (playing || previewing) return;
+
+          if (autoVoice) {
+            applyPresetVoice();
+          } else if (selectedVoiceKey && voiceByKey(selectedVoiceKey) && !isBadVoice(voiceByKey(selectedVoiceKey))) {
+            voiceSel.value = selectedVoiceKey; // 手動選擇不被 voiceschanged 蓋掉
+          } else if (selectedVoiceKey) {
+            // 手動選的聲音消失或被標記不能用：明說並退回可用聲音
+            var gone = voiceByKey(selectedVoiceKey);
+            var fb = fallbackVoice();
+            selectedVoiceKey = fb ? voiceGroupKey(fb) : "";
+            renderVoiceOptions();
+            setVoiceStatus(
+              "你之前選的聲音" + (gone ? "「" + gone.name + "」" : "") + "目前不能用" +
+              (fb ? "，已改用「" + fb.name + "」。" : "，而且目前沒有其他可用聲音。"),
+              "error"
+            );
+          } else {
+            applyPresetVoice();
+          }
+        }
+
+        function selectedVoice() {
+          var v = voiceByKey(selectedVoiceKey);
+          return v && !isBadVoice(v) ? v : null;
+        }
+
+        function applyPresetVoice() {
+          if (!voices.length) return;
+          var chosen = pickVoice(presetPrefs());
+          var note;
+          if (!chosen) {
+            selectedVoiceKey = "";
+            renderVoiceOptions();
+            voiceNote.textContent = "常用聲音在這台裝置都不能出聲。可以按「顯示全部聲音」手動挑其他聲音試聽，或重新整理頁面再試一次。";
+            return;
+          }
+          if (preset === "sweet") {
+            var lc = langOf(chosen);
+            var isJa = lc.indexOf("ja") === 0;
+            if (isJa && isFemale(chosen)) {
+              note = "已選用這台裝置的日文女聲「" + chosen.name + "」" +
+                (textIsJapanese(input.value) ? "念日文稿" : "念中文，呈現日本口音") +
+                "，帶一點日本口音。聲音來自你自己的裝置，音調只微調高一點，避免破音。";
+            } else if (isJa && !isMale(chosen)) {
+              note = "已選用這台裝置的日文聲音「" + chosen.name + "」（裝置未標示性別）" +
+                (textIsJapanese(input.value) ? "念日文稿" : "念中文，呈現日本口音") +
+                "，帶一點日本口音。聲音來自你自己的裝置，每台裝置可能不一樣。";
+            } else if (lc.indexOf("zh") === 0 && isFemale(chosen)) {
+              note = "這台裝置沒有可用的日文女聲，已退回中文女聲「" + chosen.name +
+                "」配略高音調——這樣就沒有日本口音了，只是比較甜。換一台有日文女聲的裝置，或在聲音清單手動挑日文聲音，就能聽到日本口音。";
+            } else if (lc.indexOf("zh") === 0) {
+              note = "這台裝置沒有可用的日文女聲，也沒有中文女聲，暫用中文聲音「" + chosen.name +
+                "」配略高音調，沒有日本口音。";
+            } else if (isJa) {
+              note = "這台裝置沒有可用的日文女聲和中文女聲，暫用日文聲音「" + chosen.name +
+                "」念，有日本口音，但不是女聲。";
+            } else {
+              note = "這台裝置沒有可用的日文女聲和中文聲音，暫用「" + chosen.name + "」，發音可能不標準。";
+            }
+          } else {
+            note = "使用裝置的中文聲音「" + chosen.name + "」" +
+              (qualityScore(chosen) >= 35 ? "（高品質）" : "") +
+              "，也可以在上面換其他聲音，或按「試聽這個聲音」先確認有沒有聲音。";
+          }
+          selectedVoiceKey = voiceGroupKey(chosen);
+          voiceSel.value = selectedVoiceKey;
+          voiceNote.textContent = note;
+        }
+
+        /* ---------- 聲音不能用時的處理 ----------
+           有些裝置聲音會靜默失敗：選了完全沒聲音，或一開始就結束。
+           偵測到就把該聲音標記停用、明說原因，並自動退回可用聲音，
+           不假裝在念、也不逐句靜默跳完。 */
+        function markVoiceBad(voice) {
+          if (voice) badVoiceKeys[voiceGroupKey(voice)] = true;
+          renderVoiceOptions();
+        }
+
+        // 標記壞聲音並把選擇退回可用聲音，回傳退回的聲音（可能為 null）
+        function retreatFromBadVoice(failedVoice, reasonText, suffix) {
+          markVoiceBad(failedVoice);
+          var fb = fallbackVoice();
+          selectedVoiceKey = fb ? voiceGroupKey(fb) : "";
+          renderVoiceOptions();
+          // 自動配聲時刷新說明：例如日文女聲不能用、退回中文女聲，
+          // 說明要明說已經沒有日本口音，不能還寫著日文女聲
+          if (autoVoice && fb) applyPresetVoice();
+          setVoiceStatus(
+            "「" + (failedVoice ? failedVoice.name : "這個聲音") + "」在這台裝置不能出聲（" + reasonText +
+            "），已把它停用" + (fb ? "，改用「" + fb.name + "」" + suffix : "，而且目前沒有其他可用聲音。"),
+            "error"
+          );
+          return fb;
+        }
+
+        function errorReason(code) {
+          if (code === "voice-unavailable") return "裝置回報這個聲音不存在";
+          if (code === "language-unavailable") return "裝置不支援這個聲音的語言";
+          if (code === "synthesis-unavailable") return "裝置的語音合成目前不可用";
+          if (code === "synthesis-failed") return "裝置的語音合成失敗";
+          if (code === "network") return "線上聲音連不上網路";
+          if (code === "audio-busy" || code === "audio-hardware") return "裝置的音訊被占用或出問題";
+          return "裝置回報錯誤" + (code ? "（" + code + "）" : "");
+        }
+
+
+        /* ---------- 預設 ---------- */
+        function setPreset(next) {
+          preset = next;
+          autoVoice = true;
+          document.documentElement.setAttribute("data-preset", next);
+          presetNormal.setAttribute("aria-pressed", String(next === "normal"));
+          presetSweet.setAttribute("aria-pressed", String(next === "sweet"));
+          presetNote.classList.toggle("show", next === "sweet");
+          if (next === "sweet") {
+            // 日系活潑女聲：音調只微調到 1.08、語速 0.98，
+            // 拉太高時粗糙的音高位移會讓聲音金屬、破裂，所以不往上硬拉
+            pitchEl.value = "1.08";
+            rateEl.value = "0.98";
+          } else {
+            pitchEl.value = "1";
+            rateEl.value = "1";
+          }
+          syncSliderLabels();
+          applyPresetVoice();
+          updateCount();
+          if (previewing) stopAllSpeech(); // 切預設先停試聽，不讓舊聲音繼續念
+          if (playing && !paused) startFrom(Math.max(currentIndex, 0));
+        }
+        presetNormal.addEventListener("click", function () { setPreset("normal"); });
+        presetSweet.addEventListener("click", function () { setPreset("sweet"); });
+
+        /* ---------- 朗讀 ---------- */
+        function setTransport() {
+          pauseBtn.disabled = !playing;
+          stopBtn.disabled = !playing;
+          pauseLabel.textContent = paused ? "繼續" : "暫停";
+          pauseIcon.innerHTML = paused
+            ? '<path d="M7 4.5v15l13-7.5z"/>'
+            : '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
+        }
+
+        function highlightSentence(index) {
+          currentIndex = index;
+          markCurrent();
+          var span = reader.querySelectorAll(".sent")[index];
+          if (span) {
+            var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            span.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+          }
+        }
+
+        // 句尾沒有標點時補上句號，讓語調自然收尾，而不是突然被切斷
+        function speakableText(s) {
+          if (/[。！？!?；;…，、：:,.]["」』）)]?$/.test(s)) return s;
+          return s + (/[぀-ヿ一-鿿]/.test(s) ? "。" : ".");
+        }
+
+        /* ---------- 停止所有聲音（防重疊） ----------
+           切換聲音/預設、試聽、重新朗讀、停止前都先走這裡：
+           session++ 讓舊 utterance 的回呼全部失效，再確實取消佇列，
+           同一時間只會有一個聲音在念。 */
+        function stopAllSpeech() {
+          session++;
+          if (failureTimer) { clearTimeout(failureTimer); failureTimer = null; }
+          if (previewing) {
+            previewing = false;
+            previewLabel.textContent = "試聽這個聲音";
+          }
+          if (supported) {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.resume(); // 取消暫停中的佇列後解除卡住的 paused 狀態
+          }
+          return session;
+        }
+
+        // 朗讀中偵測到聲音不能用：標記停用、退回可用聲音、從這一句繼續念。
+        // 連續退回 2 次還不行就停下來明說，不無限重試、不靜默跳句。
+        function handleReadingFailure(failedVoice, index, attempt, reasonText) {
+          if (attempt >= 2) {
+            markVoiceBad(failedVoice);
+            var fb = fallbackVoice();
+            selectedVoiceKey = fb ? voiceGroupKey(fb) : "";
+            renderVoiceOptions();
+            if (autoVoice && fb) applyPresetVoice();
+            stopAllSpeech();
+            finish();
+            setVoiceStatus(
+              "連續幾個聲音都不能出聲，已停止朗讀。" +
+              (fb ? "已先改選「" + fb.name + "」，按「試聽這個聲音」確認有聲音後再朗讀。" : "目前沒有其他可用聲音。"),
+              "error"
+            );
+            return;
+          }
+          var next = retreatFromBadVoice(failedVoice, reasonText, "繼續朗讀。");
+          if (!next) {
+            stopAllSpeech();
+            finish();
+            return;
+          }
+          startFrom(index, attempt + 1);
+        }
+
+        function startFrom(index, attempt) {
+          if (!supported) return;
+          attempt = attempt || 0;
+          if (!sentences.length) {
+            input.focus();
+            return;
+          }
+          if (autoVoice && attempt === 0) applyPresetVoice(); // 依目前稿子語言重新配聲音
+          var voice = selectedVoice();
+          if (!voice) {
+            voice = fallbackVoice();
+            if (voice) {
+              selectedVoiceKey = voiceGroupKey(voice);
+              renderVoiceOptions();
+            }
+          }
+          if (!voice) {
+            setVoiceStatus("目前沒有可用的聲音可以朗讀，重新整理頁面可以再試一次。", "error");
+            return;
+          }
+
+          var mySession = stopAllSpeech(); // 先確實取消舊佇列，避免兩個聲音重疊
+          playing = true;
+          paused = false;
+          setTransport();
+          highlightSentence(index);
+
+          // 整段一次排進瀏覽器的朗讀佇列，讓它自己銜接句子；
+          // 亮起改由每句的 onstart 觸發，跟讀功能不變。
+          var started = false; // 第一句有沒有真的開始出聲
+          var dispatchedAt = 0;
+          utterances = sentences.slice(index).map(function (s, offset) {
+            var i = index + offset;
+            var utter = new SpeechSynthesisUtterance(speakableText(s));
+            utter.voice = voice;
+            utter.lang = voice.lang;
+            utter.rate = parseFloat(rateEl.value);
+            utter.pitch = parseFloat(pitchEl.value);
+            utter.volume = 1;
+            utter.onstart = function () {
+              if (mySession !== session) return;
+              started = true;
+              if (failureTimer) { clearTimeout(failureTimer); failureTimer = null; }
+              if (attempt === 0) setVoiceStatus("", "");
+              highlightSentence(i);
+            };
+            utter.onboundary = function () {
+              if (mySession !== session) return;
+              started = true;
+              if (failureTimer) { clearTimeout(failureTimer); failureTimer = null; }
+            };
+            utter.onerror = function (e) {
+              if (e.error === "canceled" || e.error === "interrupted") return;
+              if (mySession !== session) return;
+              handleReadingFailure(voice, i, attempt, errorReason(e.error));
+            };
+            if (i === sentences.length - 1) {
+              utter.onend = function () {
+                if (mySession !== session) return;
+                // 整段瞬間結束、從頭到尾沒開始過＝這個聲音靜默失敗
+                if (!started && dispatchedAt && Date.now() - dispatchedAt < 600) {
+                  handleReadingFailure(voice, index, attempt, "一開始就結束、完全沒有出聲");
+                  return;
+                }
+                finish();
+              };
+            }
+            return utter;
+          });
+
+          // cancel 後立刻 speak 在部分瀏覽器會被吃掉，稍微延後
+          setTimeout(function () {
+            if (mySession !== session) return;
+            dispatchedAt = Date.now();
+            utterances.forEach(function (u) { window.speechSynthesis.speak(u); });
+            // 逾時偵測：約 2.5 秒還沒開始出聲，判定這個聲音不能用
+            var checkStarted = function () {
+              if (mySession !== session || started) return;
+              if (paused) { failureTimer = setTimeout(checkStarted, 1000); return; }
+              if (window.speechSynthesis.speaking) { started = true; return; }
+              handleReadingFailure(voice, index, attempt, "等了約 2.5 秒都沒有開始出聲");
+            };
+            failureTimer = setTimeout(checkStarted, 2500);
+          }, 60);
+        }
+
+        function finish() {
+          if (failureTimer) { clearTimeout(failureTimer); failureTimer = null; }
+          playing = false;
+          paused = false;
+          currentIndex = -1;
+          utterances = [];
+          setTransport();
+          markCurrent();
+        }
+
+        playBtn.addEventListener("click", function () { startFrom(0); });
+
+        pauseBtn.addEventListener("click", function () {
+          if (!playing) return;
+          if (paused) {
+            window.speechSynthesis.resume();
+            paused = false;
+          } else {
+            window.speechSynthesis.pause();
+            paused = true;
+          }
+          setTransport();
+        });
+
+        stopBtn.addEventListener("click", function () {
+          stopAllSpeech();
+          finish();
+        });
+
+        /* ---------- 試聽這個聲音 ----------
+           用所選聲音的語言念一短句，先確認真的有聲音。
+           沒聲音/錯誤/瞬間結束就標記停用並退回可用聲音，明說原因。 */
+        function previewTextFor(voice) {
+          // 日本口音預設試聽用中文句子，才聽得出日文女聲念中文的口音效果
+          if (preset === "sweet") return "你好呀，這是日系活潑女聲的試聽，聽得到嗎？";
+          var l = langOf(voice);
+          if (l.indexOf("zh") === 0) return "你好，這是這個聲音的試聽，聽得到嗎？";
+          if (l.indexOf("ja") === 0) return "こんにちは、これは声のテストです。聞こえますか？";
+          if (l.indexOf("ko") === 0) return "안녕하세요, 이것은 음성 테스트입니다.";
+          return "Hello, this is a voice preview. Can you hear me?";
+        }
+
+        function previewFailure(voice, reasonText) {
+          stopAllSpeech();
+          retreatFromBadVoice(voice, reasonText, "。可以再按一次「試聽這個聲音」確認。");
+        }
+
+        previewBtn.addEventListener("click", function () {
+          if (!supported) return;
+          if (previewing) {
+            stopAllSpeech();
+            setVoiceStatus("已停止試聽。", "");
+            return;
+          }
+          var voice = selectedVoice();
+          if (!voice) {
+            voice = fallbackVoice();
+            if (voice) {
+              selectedVoiceKey = voiceGroupKey(voice);
+              renderVoiceOptions();
+            }
+          }
+          if (!voice) {
+            setVoiceStatus("目前沒有可用的聲音可以試聽，重新整理頁面可以再試一次。", "error");
+            return;
+          }
+
+          var mySession = stopAllSpeech(); // 試聽前先停掉朗讀/舊試聽，不重疊
+          playing = false;
+          paused = false;
+          currentIndex = -1;
+          setTransport();
+          markCurrent();
+          previewing = true;
+          previewLabel.textContent = "停止試聽";
+          setVoiceStatus("正在試聽「" + voice.name + "」…", "");
+
+          var started = false;
+          var dispatchedAt = 0;
+          var utter = new SpeechSynthesisUtterance(previewTextFor(voice));
+          utter.voice = voice;
+          utter.lang = voice.lang;
+          utter.rate = parseFloat(rateEl.value);
+          utter.pitch = parseFloat(pitchEl.value);
+          utter.volume = 1;
+          utterances = [utter]; // 保留參照，避免被回收
+          utter.onstart = function () {
+            if (mySession !== session) return;
+            started = true;
+            if (failureTimer) { clearTimeout(failureTimer); failureTimer = null; }
+          };
+          utter.onboundary = utter.onstart;
+          utter.onend = function () {
+            if (mySession !== session) return;
+            if (!started && dispatchedAt && Date.now() - dispatchedAt < 600) {
+              previewFailure(voice, "一開始就結束、完全沒有出聲");
+              return;
+            }
+            previewing = false;
+            previewLabel.textContent = "試聽這個聲音";
+            setVoiceStatus("「" + voice.name + "」可以正常出聲。", "");
+          };
+          utter.onerror = function (e) {
+            if (e.error === "canceled" || e.error === "interrupted") return;
+            if (mySession !== session) return;
+            previewFailure(voice, errorReason(e.error));
+          };
+
+          setTimeout(function () {
+            if (mySession !== session) return;
+            dispatchedAt = Date.now();
+            window.speechSynthesis.speak(utter);
+            failureTimer = setTimeout(function () {
+              if (mySession !== session || started) return;
+              if (window.speechSynthesis.speaking) { started = true; return; }
+              previewFailure(voice, "等了約 2.5 秒都沒有開始出聲");
+            }, 2500);
+          }, 60);
+        });
+
+
+        /* ---------- 其他控制 ---------- */
+        function syncSliderLabels() {
+          rateOut.textContent = parseFloat(rateEl.value).toFixed(2) + "×";
+          pitchOut.textContent = parseFloat(pitchEl.value).toFixed(2);
+          var tooHigh = parseFloat(pitchEl.value) > 1.2;
+          pitchHint.classList.toggle("too-high", tooHigh);
+          pitchHint.textContent = tooHigh
+            ? "目前音調偏高，容易破音、變金屬聲，建議降到 1.15 以下。"
+            : "音調拉太高會破音、變金屬聲；1.15 以下最自然。";
+        }
+        [rateEl, pitchEl].forEach(function (el) {
+          el.addEventListener("input", function () { syncSliderLabels(); updateCount(); });
+          el.addEventListener("change", function () {
+            if (playing && !paused) startFrom(Math.max(currentIndex, 0));
+          });
+        });
+
+        showAllBtn.addEventListener("click", function () {
+          showAllVoices = !showAllVoices;
+          renderVoiceOptions(); // 只切換顯示範圍，不動已選聲音
+        });
+
+        voiceSel.addEventListener("change", function () {
+          autoVoice = false; // 手動選了就尊重手動選擇，不再自動配
+          selectedVoiceKey = voiceSel.value; // 穩定識別，voiceschanged 不會把它換掉
+          var v = selectedVoice();
+          if (v) voiceNote.textContent = "目前使用你手動選的「" + v.name + "」（" + v.lang + "）。點上方預設可以回到自動配聲；不確定有沒有聲音，先按「試聽這個聲音」。";
+          setVoiceStatus("", "");
+          if (previewing) stopAllSpeech(); // 換聲音先停舊試聽
+          if (playing && !paused) startFrom(Math.max(currentIndex, 0)); // startFrom 會先取消舊佇列
+        });
+
+        var editTimer = null;
+        input.addEventListener("input", function () {
+          clearTimeout(editTimer);
+          editTimer = setTimeout(function () {
+            if (playing || previewing) {
+              stopAllSpeech();
+              finish();
+            }
+            currentIndex = -1;
+            renderReader();
+            if (autoVoice) applyPresetVoice(); // 稿子語言變了，聲音與說明跟著更新
+          }, 250);
+        });
+
+        document.getElementById("clearBtn").addEventListener("click", function () {
+          if (playing || previewing) {
+            stopAllSpeech();
+            finish();
+          }
+          input.value = "";
+          currentIndex = -1;
+          renderReader();
+          input.focus();
+        });
+
+        document.getElementById("sampleBtn").addEventListener("click", function () {
+          input.value =
+            "大家好，歡迎來到今天的節目。\n" +
+            "我是主持人，今天要跟大家聊聊，怎麼把一篇稿子念得自然又好聽。\n" +
+            "首先，句子不要太長，適當停頓，聽眾才跟得上。\n" +
+            "再來，語速可以依照內容調整，重要的地方放慢一點。\n" +
+            "準備好了嗎？我們開始吧！";
+          currentIndex = -1;
+          renderReader();
+          if (autoVoice) applyPresetVoice();
+        });
+
+        /* ---------- 初始化 ---------- */
+        syncSliderLabels();
+        renderReader();
+        setTransport();
+        if (supported) {
+          loadVoices();
+          window.speechSynthesis.onvoiceschanged = loadVoices;
+          // Chrome 已知問題：長朗讀會自己停住/斷掉，定期 resume 可避免中途破損中斷
+          setInterval(function () {
+            if (playing && !paused && window.speechSynthesis.speaking) {
+              window.speechSynthesis.resume();
+            }
+          }, 10000);
+        }
+      })();
+    </script>
+  </body>
+</html>
